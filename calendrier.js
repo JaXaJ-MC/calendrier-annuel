@@ -396,8 +396,8 @@ function depuisOccurrences(occurrences, annee, noms = {}) {
   return [...parEvenement.values()].filter(ev => ev.jours.length).sort((a, b) => a.cat.localeCompare(b.cat, 'fr'));
 }
 
-// `csv` : la feuille (texte), ou { occurrences, nom } quand les événements viennent de
-// l'application des événements (le calendrier choisi fait alors le tri, `nom` va dans le titre).
+// `csv` : la feuille (texte), ou { occurrences, titre } quand les événements viennent de
+// l'application des événements (le calendrier choisi fait alors le tri, `titre` est le titre de l'image, l'année ajoutée).
 function construire(s, csv) {
   const A = anneeEffective(s.annee);
   let [W, H] = FORMATS[s.format] || FORMATS.A3;
@@ -467,7 +467,8 @@ function construire(s, csv) {
 
   // Titre, fixe : « Calendrier JaXaJ MC [organisateur] année »
   let y = M;
-  const titre = ['Calendrier JaXaJ MC', nomFiltre, A].filter(Boolean).join(' ');
+  // Les événements de l'application : le titre du calendrier est celui saisi dans son formulaire, suivi de l'année.
+  const titre = !depuisFeuille && csv.titre ? [csv.titre, A].join(' ') : ['Calendrier JaXaJ MC', nomFiltre, A].filter(Boolean).join(' ');
   const ts = 10 * u;
   G.titre.push(T(M, y + ts * 0.78, titre, ts, { gras: true, fill: C.accent }));
   y += ts + 5 * u;

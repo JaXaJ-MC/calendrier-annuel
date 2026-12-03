@@ -222,7 +222,7 @@ async function traiter(req, res) {
         `Calendrier inconnu. Calendriers : ${(await calendriersConnus()).join(', ') || '(liste indisponible)'}.`);
     }
     source = { occurrences: donnees.occurrences,
-      nom: calendrier === CALENDRIER_PAR_DEFAUT ? '' : donnees.calendrier.titre };
+      titre: donnees.calendrier.titre };
     cleCache = `${ext}|${annee}|${calendrier}|${jeton}`;
   } else {
     const csv = await lireFeuille();

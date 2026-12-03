@@ -55,7 +55,7 @@ test('les organisateurs sont par ordre alphabétique : la mère, ses chapitres, 
 
 test('le titre de l\'image porte le nom du calendrier, avec les couleurs de la configuration', () => {
   const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { 'JaXaJ MC Béarn': '#FFD700' } },
-    { occurrences: [occ({})], nom: 'Béarn' });
+    { occurrences: [occ({})], titre: 'Calendrier JaXaJ MC Béarn' });
   assert.match(svg, />Calendrier JaXaJ MC Béarn 2027</);
   assert.match(svg, /#FFD700/);
 });
@@ -63,7 +63,7 @@ test('le titre de l\'image porte le nom du calendrier, avec les couleurs de la c
 test('les couleurs de l\'organisateur : la première en fond, les autres en bandes, avec sa couleur de texte', () => {
   const bearn = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFD700', '#FF0000', '#0000FF'], couleurTexte: '#112233' };
   const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { 'JaXaJ MC Béarn': '#ABCDEF' } },
-    { occurrences: [occ({ organisateurs: [bearn] })], nom: '' });
+    { occurrences: [occ({ organisateurs: [bearn] })], titre: 'Calendrier JaXaJ MC' });
   assert.match(svg, /fill="#FFD700"/, 'le fond est la première couleur');
   assert.match(svg, /fill="#FF0000"/, 'première bande');
   assert.match(svg, /fill="#0000FF"/, 'deuxième bande');
@@ -71,7 +71,7 @@ test('les couleurs de l\'organisateur : la première en fond, les autres en band
   assert.match(svg, /fill="#112233">Essai</, 'le texte prend la couleur choisie');
   // Sans couleur dans l'application, la configuration sert encore, sans bande.
   const sans = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { 'JaXaJ MC Béarn': '#ABCDEF' } },
-    { occurrences: [occ({})], nom: '' }).svg;
+    { occurrences: [occ({})], titre: 'Calendrier JaXaJ MC' }).svg;
   assert.match(sans, /fill="#ABCDEF"/);
   assert.doesNotMatch(sans, /fill="#FF0000"/);
 });
@@ -79,20 +79,20 @@ test('les couleurs de l\'organisateur : la première en fond, les autres en band
 test('récurrent : les bandes sont atténuées comme la couleur principale ; le texte voulu doit se lire sur le fond', () => {
   const rouge = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF', '#FF0000'], couleurTexte: '#FF0000' };
   const mensuel = occ({ organisateurs: [rouge], regle: '2e vendredi', mensuelle: true });
-  const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [mensuel], nom: '' });
+  const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [mensuel], titre: 'Calendrier JaXaJ MC' });
   assert.match(svg, /fill="#FF9999"/, 'la bande est la teinte claire du rouge (case et légende)');
   assert.doesNotMatch(svg, /fill="#FF0000" \/>/, 'pas de bande rouge pleine sur un rendez-vous mensuel');
   assert.match(svg, /fill="#FF0000">Essai</, 'rouge sur blanc : le texte voulu se lit, il est gardé');
   // Un texte voulu illisible sur le fond (blanc sur blanc) est remplacé.
   const blanc = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF'], couleurTexte: '#FFFFFF' };
-  const illisible = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [occ({ organisateurs: [blanc] })], nom: '' }).svg;
+  const illisible = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [occ({ organisateurs: [blanc] })], titre: 'Calendrier JaXaJ MC' }).svg;
   assert.doesNotMatch(illisible, /fill="#FFFFFF">Essai</);
 });
 
 test('le liseré facultatif entoure l\'événement, atténué sur un rendez-vous mensuel', () => {
   const ha = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF'], couleurTexte: '#FF0000', couleurLiseret: '#0000FF' };
   const unique = occ({ organisateurs: [ha], debut: '2027-03-10', fin: '2027-03-12' });
-  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], nom: '' }).svg;
+  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], titre: 'Calendrier JaXaJ MC' }).svg;
   const bleus = (x) => (x.match(/fill="#0000FF"/g) || []).length;
   // trois jours : deux côtés par jour, le haut du premier, le bas du dernier ; plus la légende (contour, pas un aplat)
   assert.strictEqual(bleus(svg(unique)), 3 * 2 + 1 + 1);
@@ -108,7 +108,7 @@ test('le liseré facultatif entoure l\'événement, atténué sur un rendez-vous
 
 test('rendez-vous mensuel : même texte que les autres événements, la teinte s\'adapte pour qu\'il se lise', () => {
   const euskadi = { ...orga('JaXaJ MC Euskadi'), couleurs: ['#DC241F', '#FFFFFF', '#009543'], couleurTexte: '#FFFFFF' };
-  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], nom: '' }).svg;
+  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], titre: 'Calendrier JaXaJ MC' }).svg;
   const mensuel = svg(occ({ organisateurs: [euskadi], regle: '4e vendredi', mensuelle: true }));
   assert.match(svg(occ({ organisateurs: [euskadi] })), /fill="#FFFFFF">Essai</);
   assert.match(mensuel, /fill="#FFFFFF">Essai</, 'le texte blanc d\'Euskadi, comme sur ses autres événements');
@@ -117,6 +117,12 @@ test('rendez-vous mensuel : même texte que les autres événements, la teinte s
   // Un texte sombre (le Béarn) garde la teinte claire habituelle.
   const bearn = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFD700'], couleurTexte: '#000000' };
   assert.match(svg(occ({ organisateurs: [bearn], regle: '2e vendredi', mensuelle: true })), /fill="#FFEF99"/);
+});
+
+test('le titre de l\'image est celui du formulaire du calendrier, suivi de l\'année, sans préfixe imposé', () => {
+  const svg = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [occ({})], titre: 'Sorties du Béarn, édition spéciale' }).svg;
+  assert.match(svg, />Sorties du Béarn, édition spéciale 2027</);
+  assert.doesNotMatch(svg, /Calendrier JaXaJ MC/);
 });
 
 // ---- le serveur, de bout en bout
@@ -137,7 +143,7 @@ test('le serveur dessine l\'image depuis l\'application des événements', async
     if (req.url === '/public/calendriers') return json(200, [{ slug: 'tous', titre: 'Tous' }, { slug: 'bearn', titre: 'Béarn' }]);
     const m = req.url.match(/^\/public\/calendriers\/([a-z-]+)\/occurrences\?annee=(\d{4})$/);
     if (!m || !['tous', 'bearn'].includes(m[1])) return json(404, { detail: 'Calendrier inconnu.' });
-    json(200, { calendrier: { slug: m[1], titre: m[1] === 'bearn' ? 'Béarn' : 'Tous' }, occurrences: [occ({})] });
+    json(200, { calendrier: { slug: m[1], titre: m[1] === 'bearn' ? 'Calendrier JaXaJ MC Béarn' : 'Calendrier JaXaJ MC' }, occurrences: [occ({})] });
   });
   await new Promise((r) => api.listen(0, '127.0.0.1', r));
   const serveur = await demarrer({ port: 18642, hote: '127.0.0.1', cacheSecondes: 300, largeurPng: 400,
@@ -166,7 +172,7 @@ test('un calendrier à adresse secrète s\'ouvre avec son jeton, sans cache part
     if (req.url === '/public/calendriers') return json(200, []);
     const m = req.url.match(/^\/public\/calendriers\/prive\/occurrences\?annee=(\d{4})&jeton=([A-Za-z0-9]+)$/);
     if (!m || m[2] !== JETON) return json(404, { detail: 'Calendrier inconnu.' });
-    json(200, { calendrier: { slug: 'prive', titre: 'Privé' }, occurrences: [occ({})] });
+    json(200, { calendrier: { slug: 'prive', titre: 'Calendrier JaXaJ MC Privé' }, occurrences: [occ({})] });
   });
   await new Promise((r) => api.listen(0, '127.0.0.1', r));
   const serveur = await demarrer({ port: 18643, hote: '127.0.0.1', cacheSecondes: 300, largeurPng: 400,

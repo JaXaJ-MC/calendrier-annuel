@@ -25,7 +25,7 @@ Le serveur relit `config.json` au démarrage : le redémarrer après une modific
 
 L'année vaut `2027`, `auto` (année en cours) ou `suivante` (année prochaine) : `/calendrier/suivante/calendrier.png` montre toujours l'année à venir sans jamais changer de lien. Une année chiffrée est acceptée de deux ans avant à cinq ans après l'année en cours. Le segment qui suit l'année est le nom d'un calendrier public de l'application des événements, sans accent ni majuscule (`bearn`, `euskadi`, `club`, et ceux qu'on y ajoutera) ; sans lui, le calendrier par défaut (`tous`). Avec l'ancien mode, c'est l'organisateur de la feuille. Une année ou un calendrier inconnu renvoie une erreur 404 qui donne les valeurs possibles.
 
-Le titre est fixe : « Calendrier JaXaJ MC », suivi de l'organisateur filtré puis de l'année.
+Le titre de l'image est celui saisi dans le formulaire du calendrier (application des événements), suivi de l'année : « Calendrier JaXaJ MC Béarn » donne « Calendrier JaXaJ MC Béarn 2027 ». Aucun préfixe n'est imposé et le calendrier par défaut n'a pas de cas particulier. Avec l'ancienne feuille, le titre reste « Calendrier JaXaJ MC », suivi de l'organisateur filtré puis de l'année.
 
 Aucun paramètre d'URL n'est lu : tout ce qui suit un `?` est ignoré. La présentation (format, couleurs, largeur du PNG…) se règle uniquement dans `config.json`, pour que personne ne puisse faire générer autre chose que les images prévues.
 
