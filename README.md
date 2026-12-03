@@ -43,6 +43,8 @@ La clé `evenements` de `config.json` :
 | `defaut` | le calendrier montré sans nom de calendrier dans l'adresse (`tous`) |
 | `noms` | traduit le nom d'un organisateur de l'annuaire en étiquette de légende, celle de `reglages.couleurs` : `{ "JaXaJ MC Béarn": "Béarn" }` ; l'ordre de `noms` est celui de la légende |
 
+Un calendrier à adresse secrète (accès « par lien » dans l'application des événements) s'ouvre avec son secret : `/calendrier/2027/<calendrier>/calendrier.png?jeton=…`. Sans le secret, ou avec un autre, il n'existe pas (404) ; l'image est alors servie avec un cache privé.
+
 Si l'application ne répond pas, la dernière version lue sert encore. Pour revenir à la feuille, retirer la clé `evenements`.
 
 ## La feuille (ancien mode)

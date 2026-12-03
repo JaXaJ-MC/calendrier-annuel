@@ -100,3 +100,28 @@ test('le serveur dessine l\'image depuis l\'application des événements', async
   await get('/calendrier/2027/bearn/calendrier.svg');
   assert.strictEqual(appels.filter((u) => u.includes('/bearn/occurrences')).length, 1, 'relu au plus une fois par période de cache');
 });
+
+test('un calendrier à adresse secrète s\'ouvre avec son jeton, sans cache partagé', async (t) => {
+  const JETON = 'abcdef0123456789abcdef0123456789';
+  const api = http.createServer((req, res) => {
+    const json = (code, corps) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corps)); };
+    if (req.url === '/public/calendriers') return json(200, []);
+    const m = req.url.match(/^\/public\/calendriers\/prive\/occurrences\?annee=(\d{4})&jeton=([A-Za-z0-9]+)$/);
+    if (!m || m[2] !== JETON) return json(404, { detail: 'Calendrier inconnu.' });
+    json(200, { calendrier: { slug: 'prive', titre: 'Privé' }, occurrences: [occ({})] });
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  const serveur = await demarrer({ port: 18643, hote: '127.0.0.1', cacheSecondes: 300, largeurPng: 400,
+    evenements: { url: `http://127.0.0.1:${api.address().port}/public`, defaut: 'tous', noms: NOMS }, reglages: {} });
+  t.after(() => { serveur.kill(); api.close(); });
+  const get = (p) => fetch(`http://127.0.0.1:18643${p}`);
+
+  const avec = await get(`/calendrier/2027/prive/calendrier.svg?jeton=${JETON}`);
+  assert.strictEqual(avec.status, 200);
+  assert.match(avec.headers.get('cache-control'), /^private/);
+  assert.match(await avec.text(), />Calendrier JaXaJ MC Privé 2027</);
+  // Sans jeton, ou avec un autre : le calendrier n'existe pas, même juste après une lecture réussie.
+  assert.strictEqual((await get('/calendrier/2027/prive/calendrier.svg')).status, 404);
+  assert.strictEqual((await get('/calendrier/2027/prive/calendrier.svg?jeton=faux')).status, 404);
+  assert.strictEqual((await get(`/calendrier/2027/prive/calendrier.svg?jeton=${JETON.replace('a', 'b')}`)).status, 404);
+});

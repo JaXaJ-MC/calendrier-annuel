@@ -103,13 +103,13 @@ const API = MODE_API ? config.evenements.url.replace(/\/$/, '') : null;
 const CALENDRIER_PAR_DEFAUT = (config.evenements && config.evenements.defaut) || 'tous';
 const lectures = new Map(); // « calendrier|année » → { donnees, date, enCours }
 
-function lireOccurrences(calendrier, annee) {
-  const cle = `${calendrier}|${annee}`;
+function lireOccurrences(calendrier, annee, jeton = '') {
+  const cle = `${calendrier}|${annee}|${jeton}`;
   const l = lectures.get(cle) || { donnees: null, date: 0, enCours: null };
   lectures.set(cle, l);
   if (l.donnees && Date.now() - l.date < CACHE_MS) return Promise.resolve(l.donnees);
   if (!l.enCours) {
-    l.enCours = telecharger(`${API}/calendriers/${encodeURIComponent(calendrier)}/occurrences?annee=${annee}`)
+    l.enCours = telecharger(`${API}/calendriers/${encodeURIComponent(calendrier)}/occurrences?annee=${annee}${jeton ? `&jeton=${jeton}` : ''}`)
       .then(t => {
         const donnees = JSON.parse(t);
         if (!Array.isArray(donnees.occurrences)) throw new Error('réponse inattendue de l\'application des événements');
@@ -201,6 +201,9 @@ async function traiter(req, res) {
       `Année non reconnue : de ${min} à ${max}, « auto » ou « suivante ».`);
   }
 
+  // Un calendrier à adresse secrète s'ouvre avec ?jeton=… (transmis tel quel à l'application des événements).
+  const jetonDemande = url.searchParams.get('jeton') || '';
+  const jeton = /^[A-Za-z0-9]{16,64}$/.test(jetonDemande) ? jetonDemande : '';
   const reglages = cal.cloner(BASE);
   reglages.annee = segAnnee;
   const annee = cal.anneeEffective(reglages.annee);
@@ -210,7 +213,7 @@ async function traiter(req, res) {
     const calendrier = segOrga !== undefined ? cal.slug(decodeURIComponent(segOrga)) : CALENDRIER_PAR_DEFAUT;
     let donnees;
     try {
-      donnees = await lireOccurrences(calendrier, annee);
+      donnees = await lireOccurrences(calendrier, annee, jeton);
     } catch (e) {
       if (e.statut !== 404) throw e;
       return envoyer(req, res, 404, 'text/plain; charset=utf-8',
@@ -218,7 +221,7 @@ async function traiter(req, res) {
     }
     source = { occurrences: donnees.occurrences, noms: (config.evenements.noms || {}),
       nom: calendrier === CALENDRIER_PAR_DEFAUT ? '' : donnees.calendrier.titre };
-    cleCache = `${ext}|${annee}|${calendrier}`;
+    cleCache = `${ext}|${annee}|${calendrier}|${jeton}`;
   } else {
     const csv = await lireFeuille();
     if (segOrga !== undefined) {
@@ -238,7 +241,7 @@ async function traiter(req, res) {
     return ext === 'svg' ? '<?xml version="1.0" encoding="UTF-8"?>\n' + svg : png(svg, LARGEUR_PNG);
   });
   return envoyer(req, res, 200, ext === 'svg' ? 'image/svg+xml; charset=utf-8' : 'image/png', image,
-    { 'Cache-Control': `public, max-age=${Math.round(CACHE_MS / 1000)}` });
+    { 'Cache-Control': `${jeton ? 'private' : 'public'}, max-age=${Math.round(CACHE_MS / 1000)}` });
 }
 
 http.createServer((req, res) => {
