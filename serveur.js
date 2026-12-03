@@ -107,6 +107,8 @@ function lireOccurrences(calendrier, annee, jeton = '') {
   const cle = `${calendrier}|${annee}|${jeton}`;
   const l = lectures.get(cle) || { donnees: null, date: 0, enCours: null };
   lectures.set(cle, l);
+  // Le jeton fait partie de la clé : on borne la table pour qu'une série de faux jetons ne la fasse pas grossir.
+  if (lectures.size > 100) lectures.delete(lectures.keys().next().value);
   if (l.donnees && Date.now() - l.date < CACHE_MS) return Promise.resolve(l.donnees);
   if (!l.enCours) {
     l.enCours = telecharger(`${API}/calendriers/${encodeURIComponent(calendrier)}/occurrences?annee=${annee}${jeton ? `&jeton=${jeton}` : ''}`)
