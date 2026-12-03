@@ -289,7 +289,12 @@ function cles(evenements, choix) {
   const liste = new Map();
   for (const ev of evenements) {
     const k = cleCouleur(ev);
-    if (!liste.has(k)) liste.set(k, { k, propre: !!ev.couleur, nom: ev.couleur ? ev.libelle : ev.cat, csv: '' });
+    if (!liste.has(k)) liste.set(k, { k, propre: !!ev.couleur, nom: ev.couleur ? ev.libelle : ev.cat, csv: '', org: [], texte: '' });
+    // Les couleurs de l'organisateur viennent de l'application des événements : la première en fond, les autres en bandes.
+    if (!ev.couleur && ev.couleursOrg && ev.couleursOrg.length && !liste.get(k).org.length) {
+      liste.get(k).org = ev.couleursOrg;
+      liste.get(k).texte = ev.texteOrg || '';
+    }
     if (ev.couleur && !liste.get(k).csv) liste.get(k).csv = ev.couleur;
   }
   // les organisateurs d'abord, puis les couleurs propres
@@ -297,7 +302,9 @@ function cles(evenements, choix) {
   let p = 0;
   for (const e of tri) {
     const auto = PALETTE[p++ % PALETTE.length];
-    e.couleur = e.csv || (!e.propre && choix[e.nom]) || auto;
+    e.couleur = e.csv || (!e.propre && (e.org[0] || choix[e.nom])) || auto;
+    e.bandes = !e.csv && !e.propre ? e.org.slice(1) : [];
+    if (!e.org.length) e.texte = '';
   }
   return tri;
 }
@@ -343,7 +350,8 @@ function depuisOccurrences(occurrences, annee, noms = {}) {
     const k = `${o.evenement}|${o.titre}`;   // un titre modifié pour une occurrence a sa propre entrée
     if (!parEvenement.has(k)) {
       parEvenement.set(k, { quand: o.regle || '', libelle: o.titre, cat: noms[principal.nom] || principal.nom,
-        couleur: '', jours: [], debuts: [], mensuel: !!o.mensuelle });
+        couleur: '', couleursOrg: principal.couleurs || [], texteOrg: principal.couleurTexte || '',
+        jours: [], debuts: [], mensuel: !!o.mensuelle });
     }
     const ev = parEvenement.get(k);
     const [dy, dm, dd] = o.debut.split('-').map(Number), [fy, fm, fd] = o.fin.split('-').map(Number);
@@ -388,6 +396,9 @@ function construire(s, csv) {
     : (csv.nom || '');
   const lesCles = cles(evenements, s.couleurs);
   const parCle = new Map(lesCles.map(e => [e.k, e.couleur]));
+  const infos = new Map(lesCles.map(e => [e.k, e]));
+  const bandes = ev => (infos.get(cleCouleur(ev)) || {}).bandes || [];
+  const texteDe = ev => (infos.get(cleCouleur(ev)) || {}).texte || '';
   // Un rendez-vous mensuel prend une teinte claire de la couleur de son organisateur,
   // avec un liseré de la couleur pleine.
   const base = ev => parCle.get(cleCouleur(ev));
@@ -423,7 +434,7 @@ function construire(s, csv) {
   G.titre.push(T(M, y + ts * 0.78, titre, ts, { gras: true, fill: C.accent }));
   y += ts + 5 * u;
 
-  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, fer, parJour, lesCles, mens };
+  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, bandes, texteDe, fer, parJour, lesCles, mens };
   const bas = legende(o);
   const zone = { x: M, y, w: W - 2 * M, h: H - M - bas.h - y };
   grille(o, zone);
@@ -438,7 +449,7 @@ function construire(s, csv) {
 
 // Planning mural : 12 colonnes, 31 lignes, libellés dans les cases.
 function grille(o, z) {
-  const { s, A, u, C, T, R, G, couleur, base, clair, fer, parJour } = o;
+  const { s, A, u, C, T, R, G, couleur, base, clair, bandes, texteDe, fer, parJour } = o;
   const hh = 7 * u;
   const cw = z.w / 12, rh = (z.h - hh) / 31;
   const ms = Math.min(4.2 * u, cw * 0.14);
@@ -461,9 +472,13 @@ function grille(o, z) {
         G.evenements.push(R(ex + i * sw, ry, sw, rh, col));
         const lis = clair(e.ev) ? Math.min(1.2 * u, sw / 4) : 0;
         if (lis) G.evenements.push(R(ex + i * sw, ry, lis, rh, base(e.ev)));
+        // Les bandes de l'organisateur, à droite de la case.
+        const bs = bandes(e.ev), bw = Math.min(sw * 0.1, 1.6 * u);
+        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, b)));
         if (e.debut && e.ev.libelle) {
-          const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve);
-          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: lisible(col) }));
+          const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve - bw * bs.length);
+          // La couleur de texte de l'organisateur ne vaut que sur son fond plein (pas sur la teinte claire d'un rendez-vous mensuel).
+          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: (!clair(e.ev) && texteDe(e.ev)) || lisible(col) }));
         }
       });
       if (fe && !evs.length) {
@@ -483,7 +498,7 @@ function grille(o, z) {
 
 // Légende sous la grille. Renvoie la hauteur réservée et de quoi la dessiner.
 function legende(o) {
-  const { s, W, u, M, C, T, R, G, lesCles, mens, base } = o;
+  const { s, W, u, M, C, T, R, G, lesCles, mens, base, bandes } = o;
   const larg = W - 2 * M;
   const ls = 3.2 * u, sq = 4 * u, ligneLeg = 6.5 * u;
 
@@ -491,9 +506,9 @@ function legende(o) {
   if (s.legende) {
     if (s.weekends) items.push({ fill: C.we, label: 'Week-end' });
     if (s.feries) items.push({ fill: C.ferie, label: 'Jour férié' });
-    lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom }));
+    lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes }));
     mens.forEach(m => items.push({
-      fill: teinte(base(m.ev)), barre: base(m.ev),
+      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev),
       // préfixer l'organisateur si le libellé ne le porte pas déjà
       label: (norm(m.ev.libelle).startsWith(norm(m.ev.cat)) ? '' : `${m.ev.cat} - `) +
         `${m.ev.libelle} (${m.regles.join(' et ')})`,
@@ -517,6 +532,8 @@ function legende(o) {
         const x = M + pos[i].x, yy = y + pos[i].l * ligneLeg;
         G.legende.push(R(x, yy, sq, sq, it.fill, C.grille));
         if (it.barre) G.legende.push(R(x, yy, sq * 0.3, sq, it.barre));
+        const bs = it.bandes || [];
+        bs.forEach((b, j) => G.legende.push(R(x + sq - sq * 0.22 * (bs.length - j), yy, sq * 0.22, sq, b)));
         G.legende.push(T(x + sq + 1.5 * u, yy + sq / 2 + ls * 0.35, couper(it.label, ls, larg - sq - 2 * u), ls));
       });
     },

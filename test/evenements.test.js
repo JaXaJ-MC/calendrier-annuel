@@ -61,6 +61,22 @@ test('le titre de l\'image porte le nom du calendrier, avec les couleurs de la c
   assert.match(svg, /#FFD700/);
 });
 
+test('les couleurs de l\'organisateur : la première en fond, les autres en bandes, avec sa couleur de texte', () => {
+  const bearn = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFD700', '#FF0000', '#0000FF'], couleurTexte: '#112233' };
+  const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { Béarn: '#ABCDEF' } },
+    { occurrences: [occ({ organisateurs: [bearn] })], nom: '', noms: NOMS });
+  assert.match(svg, /fill="#FFD700"/, 'le fond est la première couleur');
+  assert.match(svg, /fill="#FF0000"/, 'première bande');
+  assert.match(svg, /fill="#0000FF"/, 'deuxième bande');
+  assert.doesNotMatch(svg, /#ABCDEF/, 'les couleurs de l\'application l\'emportent sur la configuration');
+  assert.match(svg, /fill="#112233">Essai</, 'le texte prend la couleur choisie');
+  // Sans couleur dans l'application, la configuration sert encore, sans bande.
+  const sans = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { Béarn: '#ABCDEF' } },
+    { occurrences: [occ({})], nom: '', noms: NOMS }).svg;
+  assert.match(sans, /fill="#ABCDEF"/);
+  assert.doesNotMatch(sans, /fill="#FF0000"/);
+});
+
 // ---- le serveur, de bout en bout
 function demarrer(config) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'calendrier-'));
