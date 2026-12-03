@@ -90,6 +90,23 @@ test('récurrent : les bandes sont atténuées comme la couleur principale ; le 
   assert.doesNotMatch(illisible, /fill="#FFFFFF">Essai</);
 });
 
+test('le liseré facultatif entoure l\'événement, atténué sur un rendez-vous mensuel', () => {
+  const ha = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF'], couleurTexte: '#FF0000', couleurLiseret: '#0000FF' };
+  const unique = occ({ organisateurs: [ha], debut: '2027-03-10', fin: '2027-03-12' });
+  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], nom: '', noms: NOMS }).svg;
+  const bleus = (x) => (x.match(/fill="#0000FF"/g) || []).length;
+  // trois jours : deux côtés par jour, le haut du premier, le bas du dernier ; plus la légende (contour, pas un aplat)
+  assert.strictEqual(bleus(svg(unique)), 3 * 2 + 1 + 1);
+  assert.match(svg(unique), /stroke="#0000FF"/, 'le contour de la légende');
+  const sans = svg(occ({ organisateurs: [{ ...ha, couleurLiseret: null }], debut: '2027-03-10', fin: '2027-03-12' }));
+  assert.strictEqual(bleus(sans), 0);
+  assert.doesNotMatch(sans, /stroke="#0000FF"/);
+  // un rendez-vous mensuel : le liseré est éclairci, jamais le bleu plein
+  const mensuel = svg(occ({ organisateurs: [ha], regle: '2e vendredi', mensuelle: true }));
+  assert.strictEqual(bleus(mensuel), 0);
+  assert.match(mensuel, /fill="#9999FF"/);
+});
+
 // ---- le serveur, de bout en bout
 function demarrer(config) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'calendrier-'));

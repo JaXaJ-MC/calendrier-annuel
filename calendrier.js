@@ -306,11 +306,12 @@ function cles(evenements, choix) {
   const liste = new Map();
   for (const ev of evenements) {
     const k = cleCouleur(ev);
-    if (!liste.has(k)) liste.set(k, { k, propre: !!ev.couleur, nom: ev.couleur ? ev.libelle : ev.cat, csv: '', org: [], texte: '' });
+    if (!liste.has(k)) liste.set(k, { k, propre: !!ev.couleur, nom: ev.couleur ? ev.libelle : ev.cat, csv: '', org: [], texte: '', liseret: '' });
     // Les couleurs de l'organisateur viennent de l'application des événements : la première en fond, les autres en bandes.
     if (!ev.couleur && ev.couleursOrg && ev.couleursOrg.length && !liste.get(k).org.length) {
       liste.get(k).org = ev.couleursOrg;
       liste.get(k).texte = ev.texteOrg || '';
+      liste.get(k).liseret = ev.liseretOrg || '';
     }
     if (ev.couleur && !liste.get(k).csv) liste.get(k).csv = ev.couleur;
   }
@@ -321,7 +322,7 @@ function cles(evenements, choix) {
     const auto = PALETTE[p++ % PALETTE.length];
     e.couleur = e.csv || (!e.propre && (e.org[0] || choix[e.nom])) || auto;
     e.bandes = !e.csv && !e.propre ? e.org.slice(1) : [];
-    if (!e.org.length) e.texte = '';
+    if (!e.org.length) { e.texte = ''; e.liseret = ''; }
   }
   return tri;
 }
@@ -367,7 +368,7 @@ function depuisOccurrences(occurrences, annee, noms = {}) {
     const k = `${o.evenement}|${o.titre}`;   // un titre modifié pour une occurrence a sa propre entrée
     if (!parEvenement.has(k)) {
       parEvenement.set(k, { quand: o.regle || '', libelle: o.titre, cat: noms[principal.nom] || principal.nom,
-        couleur: '', couleursOrg: principal.couleurs || [], texteOrg: principal.couleurTexte || '',
+        couleur: '', couleursOrg: principal.couleurs || [], texteOrg: principal.couleurTexte || '', liseretOrg: principal.couleurLiseret || '',
         jours: [], debuts: [], mensuel: !!o.mensuelle });
     }
     const ev = parEvenement.get(k);
@@ -416,6 +417,7 @@ function construire(s, csv) {
   const infos = new Map(lesCles.map(e => [e.k, e]));
   const bandes = ev => (infos.get(cleCouleur(ev)) || {}).bandes || [];
   const texteDe = ev => (infos.get(cleCouleur(ev)) || {}).texte || '';
+  const liseretDe = ev => (infos.get(cleCouleur(ev)) || {}).liseret || '';
   // Un rendez-vous mensuel prend une teinte claire de la couleur de son organisateur,
   // avec un liseré de la couleur pleine.
   const base = ev => parCle.get(cleCouleur(ev));
@@ -451,7 +453,7 @@ function construire(s, csv) {
   G.titre.push(T(M, y + ts * 0.78, titre, ts, { gras: true, fill: C.accent }));
   y += ts + 5 * u;
 
-  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, bandes, texteDe, fer, parJour, lesCles, mens };
+  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, bandes, texteDe, liseretDe, fer, parJour, lesCles, mens };
   const bas = legende(o);
   const zone = { x: M, y, w: W - 2 * M, h: H - M - bas.h - y };
   grille(o, zone);
@@ -466,7 +468,7 @@ function construire(s, csv) {
 
 // Planning mural : 12 colonnes, 31 lignes, libellés dans les cases.
 function grille(o, z) {
-  const { s, A, u, C, T, R, G, couleur, base, clair, bandes, texteDe, fer, parJour } = o;
+  const { s, A, u, C, T, R, G, couleur, base, clair, bandes, texteDe, liseretDe, fer, parJour } = o;
   const hh = 7 * u;
   const cw = z.w / 12, rh = (z.h - hh) / 31;
   const ms = Math.min(4.2 * u, cw * 0.14);
@@ -493,6 +495,16 @@ function grille(o, z) {
         // Un rendez-vous mensuel les atténue comme sa couleur principale.
         const bs = bandes(e.ev), bw = Math.min(sw * 0.1, 1.6 * u);
         bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, clair(e.ev) ? teinte(b) : b)));
+        // Le liseré facultatif : le contour de l'événement (haut au premier jour, bas au dernier, côtés chaque jour), atténué
+        // sur un rendez-vous mensuel comme le reste.
+        const li = liseretDe(e.ev);
+        if (li) {
+          const lc = clair(e.ev) ? teinte(li) : li, lw = Math.min(0.45 * u, sw / 8);
+          const dernier = cle(e.ev.jours[e.ev.jours.length - 1]) === k || d === nb;
+          G.evenements.push(R(ex + i * sw, ry, lw, rh, lc), R(ex + (i + 1) * sw - lw, ry, lw, rh, lc));
+          if (e.debut) G.evenements.push(R(ex + i * sw, ry, sw, lw, lc));
+          if (dernier) G.evenements.push(R(ex + i * sw, ry + rh - lw, sw, lw, lc));
+        }
         if (e.debut && e.ev.libelle) {
           const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve - bw * bs.length);
           // La couleur de texte de l'organisateur, tant qu'elle se lit sur le fond de la case (teinte claire comprise).
@@ -516,7 +528,7 @@ function grille(o, z) {
 
 // Légende sous la grille. Renvoie la hauteur réservée et de quoi la dessiner.
 function legende(o) {
-  const { s, W, u, M, C, T, R, G, lesCles, mens, base, bandes } = o;
+  const { s, W, u, M, C, T, R, G, lesCles, mens, base, bandes, liseretDe } = o;
   const larg = W - 2 * M;
   const ls = 3.2 * u, sq = 4 * u, ligneLeg = 6.5 * u;
 
@@ -524,9 +536,9 @@ function legende(o) {
   if (s.legende) {
     if (s.weekends) items.push({ fill: C.we, label: 'Week-end' });
     if (s.feries) items.push({ fill: C.ferie, label: 'Jour férié' });
-    lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes }));
+    lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes, liseret: e.liseret }));
     mens.forEach(m => items.push({
-      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => teinte(b)),
+      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => teinte(b)), liseret: liseretDe(m.ev) ? teinte(liseretDe(m.ev)) : '',
       // préfixer l'organisateur si le libellé ne le porte pas déjà
       label: (norm(m.ev.libelle).startsWith(norm(m.ev.cat)) ? '' : `${m.ev.cat} - `) +
         `${m.ev.libelle} (${m.regles.join(' et ')})`,
@@ -548,7 +560,7 @@ function legende(o) {
       const y = y0 + 5 * u;
       items.forEach((it, i) => {
         const x = M + pos[i].x, yy = y + pos[i].l * ligneLeg;
-        G.legende.push(R(x, yy, sq, sq, it.fill, C.grille));
+        G.legende.push(R(x, yy, sq, sq, it.fill, it.liseret || C.grille));
         if (it.barre) G.legende.push(R(x, yy, sq * 0.3, sq, it.barre));
         const bs = it.bandes || [];
         bs.forEach((b, j) => G.legende.push(R(x + sq - sq * 0.22 * (bs.length - j), yy, sq * 0.22, sq, b)));
