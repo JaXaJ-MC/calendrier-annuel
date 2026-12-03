@@ -33,7 +33,7 @@ Pour afficher l'image sur un site : `<img src="https://jaxaj.maxo2.eu/calendrier
 
 ## Les événements
 
-L'application des événements (voir `jaxaj-evenements`) donne, pour chaque calendrier public, ses occurrences de l'année : séries comme « 2e vendredi » déjà calculées, exceptions appliquées. L'image ne garde que les occurrences non annulées, regroupe celles d'une série pour la légende et colore chaque événement d'après son organisateur principal. Les calendriers (« le Béarn et le Club », « tous les MC de la région »…) se définissent dans l'application des événements : l'image n'a rien à y régler.
+L'application des événements (voir `jaxaj-evenements`) donne, pour chaque calendrier public, ses occurrences de l'année : séries comme « 2e vendredi » déjà calculées, exceptions appliquées. L'image ne garde que les occurrences non annulées, regroupe celles d'une série pour la légende et colore chaque événement d'après son organisateur principal : la couleur principale en fond, les autres couleurs en bandes à droite de la case (et dans la légende), le texte dans la couleur choisie. Ces couleurs viennent de la fiche de l'organisateur ; la clé `reglages.couleurs` de `config.json` ne sert plus que pour un organisateur qui n'en a pas. Les calendriers (« le Béarn et le Club », « tous les MC de la région »…) se définissent dans l'application des événements : l'image n'a rien à y régler.
 
 La clé `evenements` de `config.json` :
 
