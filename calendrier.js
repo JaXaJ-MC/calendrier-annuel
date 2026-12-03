@@ -378,7 +378,7 @@ function depuisOccurrences(occurrences, annee, noms = {}) {
     const principal = o.organisateurs.find(x => x.principal) || o.organisateurs[0] || { nom: 'Autre' };
     const k = `${o.evenement}|${o.titre}`;   // un titre modifié pour une occurrence a sa propre entrée
     if (!parEvenement.has(k)) {
-      parEvenement.set(k, { quand: o.regle || '', libelle: o.titre, cat: noms[principal.nom] || principal.nom,
+      parEvenement.set(k, { quand: o.regle || '', libelle: o.titre, cat: principal.nom,
         couleur: '', couleursOrg: principal.couleurs || [], texteOrg: principal.couleurTexte || '', liseretOrg: principal.couleurLiseret || '',
         jours: [], debuts: [], mensuel: !!o.mensuelle });
     }
@@ -392,12 +392,11 @@ function depuisOccurrences(occurrences, annee, noms = {}) {
       ev.debuts.push(i === 0);
     }
   }
-  // Les organisateurs dans l'ordre de `noms` (celui de config.json), donc de la légende ; les autres ensuite.
-  const ordre = ev => { const i = Object.values(noms).indexOf(ev.cat); return i < 0 ? 99 : i; };
-  return [...parEvenement.values()].filter(ev => ev.jours.length).sort((a, b) => ordre(a) - ordre(b));
+  // Les organisateurs par ordre alphabétique (la légende suit cet ordre) ; à nom égal, l'ordre des événements est conservé.
+  return [...parEvenement.values()].filter(ev => ev.jours.length).sort((a, b) => a.cat.localeCompare(b.cat, 'fr'));
 }
 
-// `csv` : la feuille (texte), ou { occurrences, nom, noms } quand les événements viennent de
+// `csv` : la feuille (texte), ou { occurrences, nom } quand les événements viennent de
 // l'application des événements (le calendrier choisi fait alors le tri, `nom` va dans le titre).
 function construire(s, csv) {
   const A = anneeEffective(s.annee);
@@ -413,7 +412,7 @@ function construire(s, csv) {
   const famille = `${police}, Helvetica, Arial, 'Liberation Sans', sans-serif`;
 
   const depuisFeuille = typeof csv === 'string';
-  const tout = depuisFeuille ? analyser(csv, A) : { evenements: depuisOccurrences(csv.occurrences, A, csv.noms), erreurs: [] };
+  const tout = depuisFeuille ? analyser(csv, A) : { evenements: depuisOccurrences(csv.occurrences, A), erreurs: [] };
   const erreurs = tout.erreurs;
   const filtre = depuisFeuille ? slug(s.organisateur || '') : '';
   const communs = (s.communs || []).map(slug);

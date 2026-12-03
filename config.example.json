@@ -1,12 +1,7 @@
 {
   "evenements": {
     "url": "https://jaxaj.maxo2.eu/evenements/public",
-    "defaut": "tous",
-    "noms": {
-      "JaXaJ MC Béarn": "Béarn",
-      "JaXaJ MC Euskadi": "Euskadi",
-      "JaXaJ MC": "Club"
-    }
+    "defaut": "tous"
   },
   "source": "https://docs.google.com/spreadsheets/d/e/VOTRE-IDENTIFIANT/pub?gid=0&single=true&output=csv",
   "hote": "127.0.0.1",

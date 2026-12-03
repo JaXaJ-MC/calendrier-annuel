@@ -221,7 +221,7 @@ async function traiter(req, res) {
       return envoyer(req, res, 404, 'text/plain; charset=utf-8',
         `Calendrier inconnu. Calendriers : ${(await calendriersConnus()).join(', ') || '(liste indisponible)'}.`);
     }
-    source = { occurrences: donnees.occurrences, noms: (config.evenements.noms || {}),
+    source = { occurrences: donnees.occurrences,
       nom: calendrier === CALENDRIER_PAR_DEFAUT ? '' : donnees.calendrier.titre };
     cleCache = `${ext}|${annee}|${calendrier}|${jeton}`;
   } else {
