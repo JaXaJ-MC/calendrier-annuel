@@ -81,19 +81,8 @@ function contraste(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-// Une couleur assombrie (mélange avec du noir).
-function assombrir(hex, t = 0.45) {
-  const n = parseInt(hex.slice(1), 16);
-  return '#' + [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - t)).toString(16).padStart(2, '0')).join('').toUpperCase();
-}
-
-// Le texte voulu par l'organisateur s'il se lit sur ce fond. Sinon, sur une teinte claire (rendez-vous mensuel), sa couleur
-// principale assombrie, qui garde son identité ; sinon noir ou blanc.
-function texteSur(voulu, fond, principale) {
-  if (voulu && contraste(voulu, fond) >= 3) return voulu;
-  if (voulu && principale && contraste(assombrir(principale), fond) >= 4.5) return assombrir(principale);
-  return lisible(fond);
-}
+// Le texte voulu par l'organisateur s'il se lit sur ce fond, sinon noir ou blanc.
+const texteSur = (voulu, fond) => voulu && contraste(voulu, fond) >= 3 ? voulu : lisible(fond);
 
 // ---------------------------------------------------------------- calendrier
 
@@ -351,14 +340,6 @@ function mensuels(evenements) {
   return [...m.values()];
 }
 
-function teinte(hex, t = 0.6) {
-  const n = parseInt(hex.slice(1), 16);
-  return '#' + [16, 8, 0].map(s => {
-    const c = (n >> s) & 255;
-    return Math.round(c + (255 - c) * t).toString(16).padStart(2, '0');
-  }).join('').toUpperCase();
-}
-
 // ---------------------------------------------------------------- dessin SVG
 
 function anneeEffective(v, maintenant = new Date()) {
@@ -428,20 +409,13 @@ function construire(s, csv) {
   const bandes = ev => (infos.get(cleCouleur(ev)) || {}).bandes || [];
   const texteDe = ev => (infos.get(cleCouleur(ev)) || {}).texte || '';
   const liseretDe = ev => (infos.get(cleCouleur(ev)) || {}).liseret || '';
-  // Un rendez-vous mensuel prend une teinte claire de la couleur de son organisateur,
-  // avec un liseré de la couleur pleine.
+  // Un rendez-vous mensuel a le fond, les bandes, le liseré et le texte de son organisateur, comme ses autres événements ;
+  // des hachures diagonales claires par-dessus le distinguent.
   const base = ev => parCle.get(cleCouleur(ev));
   const clair = ev => ev.mensuel && !ev.couleur;
-  // Le texte d'un rendez-vous mensuel est celui de ses autres événements : la teinte est aussi claire que le texte le permet
-  // (60 % sans texte choisi ; moins, jusqu'à la couleur pleine, quand le texte voulu est clair).
-  const attenuation = ev => {
-    const voulu = texteDe(ev);
-    if (!voulu) return 0.6;
-    for (let pas = 12; pas > 0; pas--) if (contraste(voulu, teinte(base(ev), pas * 0.05)) >= 3.2) return pas * 0.05;
-    return 0;
-  };
-  const adoucir = (ev, c) => clair(ev) ? teinte(c, attenuation(ev)) : c;
-  const couleur = ev => adoucir(ev, base(ev));
+  const couleur = ev => base(ev);
+  const motifs = new Set();   // couleurs des hachures utilisées : un motif par couleur
+  const hachure = ev => { const c = texteSur(texteDe(ev), base(ev)); motifs.add(c); return `url(#h-${c.slice(1).toUpperCase()})`; }
   const mens = mensuels(evenements);
   const fer = s.feries ? feries(A) : new Map();
 
@@ -473,7 +447,7 @@ function construire(s, csv) {
   G.titre.push(T(M, y + ts * 0.78, titre, ts, { gras: true, fill: C.accent }));
   y += ts + 5 * u;
 
-  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, adoucir, bandes, texteDe, liseretDe, fer, parJour, lesCles, mens };
+  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, hachure, bandes, texteDe, liseretDe, fer, parJour, lesCles, mens };
   const bas = legende(o);
   const zone = { x: M, y, w: W - 2 * M, h: H - M - bas.h - y };
   grille(o, zone);
@@ -481,6 +455,8 @@ function construire(s, csv) {
 
   const groupe = (id, a) => a.length ? `<g id="${id}">\n${a.join('\n')}\n</g>\n` : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">\n` +
+    (motifs.size ? '<defs>\n' + [...motifs].map(c => `<pattern id="h-${c.slice(1).toUpperCase()}" width="${f(1.3 * u)}" height="${f(1.3 * u)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+      `<line x1="0" y1="0" x2="0" y2="${f(1.3 * u)}" stroke="${c}" stroke-opacity="0.38" stroke-width="${f(0.45 * u)}"/></pattern>`).join('\n') + '\n</defs>\n' : '') +
     `<rect id="page" x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>\n` +
     Object.entries(G).map(([id, a]) => groupe(id, a)).join('') + '</svg>\n';
   return { svg, erreurs, lesCles, W, H, A, trop: zone.h < 120 * u };
@@ -488,7 +464,7 @@ function construire(s, csv) {
 
 // Planning mural : 12 colonnes, 31 lignes, libellés dans les cases.
 function grille(o, z) {
-  const { s, A, u, C, T, R, G, couleur, base, clair, adoucir, bandes, texteDe, liseretDe, fer, parJour } = o;
+  const { s, A, u, C, T, R, G, couleur, base, clair, hachure, bandes, texteDe, liseretDe, fer, parJour } = o;
   const hh = 7 * u;
   const cw = z.w / 12, rh = (z.h - hh) / 31;
   const ms = Math.min(4.2 * u, cw * 0.14);
@@ -509,26 +485,24 @@ function grille(o, z) {
       evs.forEach((e, i) => {
         const col = couleur(e.ev);
         G.evenements.push(R(ex + i * sw, ry, sw, rh, col));
-        const lis = clair(e.ev) ? Math.min(1.2 * u, sw / 4) : 0;
-        if (lis) G.evenements.push(R(ex + i * sw, ry, lis, rh, base(e.ev)));
+        // Un rendez-vous mensuel : hachures claires sur le fond.
+        if (clair(e.ev)) G.evenements.push(`<rect x="${f(ex + i * sw)}" y="${f(ry)}" width="${f(sw)}" height="${f(rh)}" fill="${hachure(e.ev)}"/>`);
         // Les bandes de l'organisateur, à droite de la case.
-        // Un rendez-vous mensuel les atténue comme sa couleur principale.
         const bs = bandes(e.ev), bw = Math.min(sw * 0.1, 1.6 * u);
-        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, adoucir(e.ev, b))));
-        // Le liseré facultatif : le contour de l'événement (haut au premier jour, bas au dernier, côtés chaque jour), atténué
-        // sur un rendez-vous mensuel comme le reste.
+        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, b)));
+        // Le liseré facultatif : le contour de l'événement (haut au premier jour, bas au dernier, côtés chaque jour).
         const li = liseretDe(e.ev);
         if (li) {
-          const lc = adoucir(e.ev, li), lw = Math.min(0.45 * u, sw / 8);
+          const lc = li, lw = Math.min(0.45 * u, sw / 8);
           const dernier = cle(e.ev.jours[e.ev.jours.length - 1]) === k || d === nb;
           G.evenements.push(R(ex + i * sw, ry, lw, rh, lc), R(ex + (i + 1) * sw - lw, ry, lw, rh, lc));
           if (e.debut) G.evenements.push(R(ex + i * sw, ry, sw, lw, lc));
           if (dernier) G.evenements.push(R(ex + i * sw, ry + rh - lw, sw, lw, lc));
         }
         if (e.debut && e.ev.libelle) {
-          const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve - bw * bs.length);
-          // La couleur de texte de l'organisateur, tant qu'elle se lit sur le fond de la case (teinte claire comprise).
-          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: texteSur(texteDe(e.ev), col, base(e.ev)) }));
+          const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - reserve - bw * bs.length);
+          // La couleur de texte de l'organisateur, tant qu'elle se lit sur le fond de la case.
+          if (t) G.jours.push(T(ex + i * sw + 0.8 * u, ligne, t, fs * 0.9, { fill: texteSur(texteDe(e.ev), col) }));
         }
       });
       if (fe && !evs.length) {
@@ -548,7 +522,7 @@ function grille(o, z) {
 
 // Légende sous la grille. Renvoie la hauteur réservée et de quoi la dessiner.
 function legende(o) {
-  const { s, W, u, M, C, T, R, G, lesCles, mens, base, adoucir, bandes, liseretDe } = o;
+  const { s, W, u, M, C, T, R, G, lesCles, mens, base, hachure, bandes, liseretDe } = o;
   const larg = W - 2 * M;
   const ls = 3.2 * u, sq = 4 * u, ligneLeg = 6.5 * u;
 
@@ -558,7 +532,7 @@ function legende(o) {
     if (s.feries) items.push({ fill: C.ferie, label: 'Jour férié' });
     lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes, liseret: e.liseret }));
     mens.forEach(m => items.push({
-      fill: adoucir(m.ev, base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => adoucir(m.ev, b)), liseret: liseretDe(m.ev) ? adoucir(m.ev, liseretDe(m.ev)) : '',
+      fill: base(m.ev), hachure: hachure(m.ev), bandes: bandes(m.ev), liseret: liseretDe(m.ev) || '',
       // préfixer l'organisateur si le libellé ne le porte pas déjà
       label: (norm(m.ev.libelle).startsWith(norm(m.ev.cat)) ? '' : `${m.ev.cat} - `) +
         `${m.ev.libelle} (${m.regles.join(' et ')})`,
@@ -581,7 +555,7 @@ function legende(o) {
       items.forEach((it, i) => {
         const x = M + pos[i].x, yy = y + pos[i].l * ligneLeg;
         G.legende.push(R(x, yy, sq, sq, it.fill, it.liseret || C.grille));
-        if (it.barre) G.legende.push(R(x, yy, sq * 0.3, sq, it.barre));
+        if (it.hachure) G.legende.push(`<rect x="${f(x)}" y="${f(yy)}" width="${f(sq)}" height="${f(sq)}" fill="${it.hachure}"/>`);
         const bs = it.bandes || [];
         bs.forEach((b, j) => G.legende.push(R(x + sq - sq * 0.22 * (bs.length - j), yy, sq * 0.22, sq, b)));
         G.legende.push(T(x + sq + 1.5 * u, yy + sq / 2 + ls * 0.35, couper(it.label, ls, larg - sq - 2 * u), ls));

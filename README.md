@@ -56,7 +56,7 @@ Colonnes `quand`, `libellé`, `organisateur` et, facultative, `couleur` (`#RRGGB
 
 La colonne `quand` accepte une date (`2027-03-13`, `13/03/2027`, `13 mars`), une période (`2027-09-10..2027-09-12`, `10/04 au 11/04`), une règle mensuelle (`2e vendredi`, `dernier vendredi sauf juillet, août`, `chaque mardi`), une règle annuelle (`dernier samedi de janvier`, `1er samedi d'avril`) ou un week-end (`2e week-end de janvier`, compté à partir de son samedi). Les dates sans année et les règles valent pour toutes les années.
 
-Chaque organisateur a sa couleur. Un rendez-vous mensuel en prend une teinte claire, bordée de la couleur pleine. Une couleur en 4e colonne s'impose et donne à l'événement sa propre ligne de légende.
+Chaque organisateur a sa couleur. Un rendez-vous mensuel a la même couleur, les mêmes bandes et le même texte, avec des hachures diagonales claires par-dessus (et dans la légende) pour le distinguer d'un événement unique. Une couleur en 4e colonne s'impose et donne à l'événement sa propre ligne de légende.
 
 Pour publier la feuille : Fichier › Partager › Publier sur le Web, format CSV. Le lien obtenu va dans `config.json`, clé `source`.
 
