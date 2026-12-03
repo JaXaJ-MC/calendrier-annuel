@@ -88,19 +88,22 @@ test('récurrent : fond, bandes, liseré et texte de l\'organisateur, plus des h
     assert.match(x, /fill="#0000FF"/);
     assert.match(x, /fill="#FFFFFF">Essai</);
   }
-  // hachures : seulement sur le récurrent, dans la couleur du texte, avec un motif défini et une pastille de légende
+  // hachures : seulement sur le récurrent, dans la couleur du texte, plus marquées sur un fond sombre (motif « s »), avec une pastille de légende
   assert.doesNotMatch(unique, /pattern/);
-  assert.match(mensuel, /<pattern id="h-FFFFFF"/);
-  assert.match(mensuel, /fill="url\(#h-FFFFFF\)"/);
-  const surLegende = (mensuel.match(/fill="url\(#h-FFFFFF\)"/g) || []).length;
+  assert.match(mensuel, /<pattern id="h-FFFFFF-s"/);
+  assert.match(mensuel, /fill="url\(#h-FFFFFF-s\)"/);
+  const surLegende = (mensuel.match(/fill="url\(#h-FFFFFF-s\)"/g) || []).length;
   assert.ok(surLegende >= 2, 'la case et la légende');
+  // sur un fond sombre les hachures sont plus opaques que sur un fond clair
+  assert.match(mensuel, /id="h-FFFFFF-s"[^]*?stroke-opacity="0.7"/);
 });
 
 test('récurrent : les hachures prennent la couleur du texte, sombre sur un fond clair', () => {
   const bearn = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFD700', '#FF0000', '#0000FF'], couleurTexte: '#000000' };
   const svg = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [occ({ organisateurs: [bearn], regle: '2e vendredi', mensuelle: true })], titre: 'T' }).svg;
   assert.match(svg, /fill="#FFD700"/, 'le jaune plein, plus de teinte claire');
-  assert.match(svg, /<pattern id="h-000000"/);
+  assert.match(svg, /<pattern id="h-000000-c"/);
+  assert.match(svg, /id="h-000000-c"[^]*?stroke-opacity="0.38"/, 'plus discret sur un fond clair');
   assert.match(svg, /fill="#000000">Essai</);
 });
 

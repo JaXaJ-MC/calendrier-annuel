@@ -414,8 +414,13 @@ function construire(s, csv) {
   const base = ev => parCle.get(cleCouleur(ev));
   const clair = ev => ev.mensuel && !ev.couleur;
   const couleur = ev => base(ev);
-  const motifs = new Set();   // couleurs des hachures utilisées : un motif par couleur
-  const hachure = ev => { const c = texteSur(texteDe(ev), base(ev)); motifs.add(c); return `url(#h-${c.slice(1).toUpperCase()})`; }
+  const motifs = new Map();   // un motif par couleur de hachure et par type de fond (sombre : plus contrasté)
+  const hachure = ev => {
+    const c = texteSur(texteDe(ev), base(ev)), sombre = lisible(base(ev)) === '#ffffff';
+    const id = `h-${c.slice(1).toUpperCase()}-${sombre ? 's' : 'c'}`;
+    motifs.set(id, { c, sombre });
+    return `url(#${id})`;
+  };
   const mens = mensuels(evenements);
   const fer = s.feries ? feries(A) : new Map();
 
@@ -455,8 +460,8 @@ function construire(s, csv) {
 
   const groupe = (id, a) => a.length ? `<g id="${id}">\n${a.join('\n')}\n</g>\n` : '';
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H}mm" viewBox="0 0 ${W} ${H}">\n` +
-    (motifs.size ? '<defs>\n' + [...motifs].map(c => `<pattern id="h-${c.slice(1).toUpperCase()}" width="${f(1.3 * u)}" height="${f(1.3 * u)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
-      `<line x1="0" y1="0" x2="0" y2="${f(1.3 * u)}" stroke="${c}" stroke-opacity="0.38" stroke-width="${f(0.45 * u)}"/></pattern>`).join('\n') + '\n</defs>\n' : '') +
+    (motifs.size ? '<defs>\n' + [...motifs].map(([id, { c, sombre }]) => `<pattern id="${id}" width="${f(1.3 * u)}" height="${f(1.3 * u)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">` +
+      `<line x1="0" y1="0" x2="0" y2="${f(1.3 * u)}" stroke="${c}" stroke-opacity="${sombre ? 0.7 : 0.38}" stroke-width="${f((sombre ? 0.55 : 0.45) * u)}"/></pattern>`).join('\n') + '\n</defs>\n' : '') +
     `<rect id="page" x="0" y="0" width="${W}" height="${H}" fill="#ffffff"/>\n` +
     Object.entries(G).map(([id, a]) => groupe(id, a)).join('') + '</svg>\n';
   return { svg, erreurs, lesCles, W, H, A, trop: zone.h < 120 * u };
