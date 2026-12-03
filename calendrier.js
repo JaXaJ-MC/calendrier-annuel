@@ -433,7 +433,16 @@ function construire(s, csv) {
   // avec un liseré de la couleur pleine.
   const base = ev => parCle.get(cleCouleur(ev));
   const clair = ev => ev.mensuel && !ev.couleur;
-  const couleur = ev => clair(ev) ? teinte(base(ev)) : base(ev);
+  // Le texte d'un rendez-vous mensuel est celui de ses autres événements : la teinte est aussi claire que le texte le permet
+  // (60 % sans texte choisi ; moins, jusqu'à la couleur pleine, quand le texte voulu est clair).
+  const attenuation = ev => {
+    const voulu = texteDe(ev);
+    if (!voulu) return 0.6;
+    for (let pas = 12; pas > 0; pas--) if (contraste(voulu, teinte(base(ev), pas * 0.05)) >= 3.2) return pas * 0.05;
+    return 0;
+  };
+  const adoucir = (ev, c) => clair(ev) ? teinte(c, attenuation(ev)) : c;
+  const couleur = ev => adoucir(ev, base(ev));
   const mens = mensuels(evenements);
   const fer = s.feries ? feries(A) : new Map();
 
@@ -464,7 +473,7 @@ function construire(s, csv) {
   G.titre.push(T(M, y + ts * 0.78, titre, ts, { gras: true, fill: C.accent }));
   y += ts + 5 * u;
 
-  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, bandes, texteDe, liseretDe, fer, parJour, lesCles, mens };
+  const o = { s, A, W, H, u, M, C, T, R, G, couleur, base, clair, adoucir, bandes, texteDe, liseretDe, fer, parJour, lesCles, mens };
   const bas = legende(o);
   const zone = { x: M, y, w: W - 2 * M, h: H - M - bas.h - y };
   grille(o, zone);
@@ -479,7 +488,7 @@ function construire(s, csv) {
 
 // Planning mural : 12 colonnes, 31 lignes, libellés dans les cases.
 function grille(o, z) {
-  const { s, A, u, C, T, R, G, couleur, base, clair, bandes, texteDe, liseretDe, fer, parJour } = o;
+  const { s, A, u, C, T, R, G, couleur, base, clair, adoucir, bandes, texteDe, liseretDe, fer, parJour } = o;
   const hh = 7 * u;
   const cw = z.w / 12, rh = (z.h - hh) / 31;
   const ms = Math.min(4.2 * u, cw * 0.14);
@@ -505,12 +514,12 @@ function grille(o, z) {
         // Les bandes de l'organisateur, à droite de la case.
         // Un rendez-vous mensuel les atténue comme sa couleur principale.
         const bs = bandes(e.ev), bw = Math.min(sw * 0.1, 1.6 * u);
-        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, clair(e.ev) ? teinte(b) : b)));
+        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, adoucir(e.ev, b))));
         // Le liseré facultatif : le contour de l'événement (haut au premier jour, bas au dernier, côtés chaque jour), atténué
         // sur un rendez-vous mensuel comme le reste.
         const li = liseretDe(e.ev);
         if (li) {
-          const lc = clair(e.ev) ? teinte(li) : li, lw = Math.min(0.45 * u, sw / 8);
+          const lc = adoucir(e.ev, li), lw = Math.min(0.45 * u, sw / 8);
           const dernier = cle(e.ev.jours[e.ev.jours.length - 1]) === k || d === nb;
           G.evenements.push(R(ex + i * sw, ry, lw, rh, lc), R(ex + (i + 1) * sw - lw, ry, lw, rh, lc));
           if (e.debut) G.evenements.push(R(ex + i * sw, ry, sw, lw, lc));
@@ -539,7 +548,7 @@ function grille(o, z) {
 
 // Légende sous la grille. Renvoie la hauteur réservée et de quoi la dessiner.
 function legende(o) {
-  const { s, W, u, M, C, T, R, G, lesCles, mens, base, bandes, liseretDe } = o;
+  const { s, W, u, M, C, T, R, G, lesCles, mens, base, adoucir, bandes, liseretDe } = o;
   const larg = W - 2 * M;
   const ls = 3.2 * u, sq = 4 * u, ligneLeg = 6.5 * u;
 
@@ -549,7 +558,7 @@ function legende(o) {
     if (s.feries) items.push({ fill: C.ferie, label: 'Jour férié' });
     lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes, liseret: e.liseret }));
     mens.forEach(m => items.push({
-      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => teinte(b)), liseret: liseretDe(m.ev) ? teinte(liseretDe(m.ev)) : '',
+      fill: adoucir(m.ev, base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => adoucir(m.ev, b)), liseret: liseretDe(m.ev) ? adoucir(m.ev, liseretDe(m.ev)) : '',
       // préfixer l'organisateur si le libellé ne le porte pas déjà
       label: (norm(m.ev.libelle).startsWith(norm(m.ev.cat)) ? '' : `${m.ev.cat} - `) +
         `${m.ev.libelle} (${m.regles.join(' et ')})`,

@@ -107,13 +107,17 @@ test('le liseré facultatif entoure l\'événement, atténué sur un rendez-vous
   assert.match(mensuel, /fill="#9999FF"/);
 });
 
-test('rendez-vous mensuel : un texte clair, illisible sur la teinte, devient la couleur principale assombrie', () => {
+test('rendez-vous mensuel : même texte que les autres événements, la teinte s\'adapte pour qu\'il se lise', () => {
   const euskadi = { ...orga('JaXaJ MC Euskadi'), couleurs: ['#DC241F', '#FFFFFF', '#009543'], couleurTexte: '#FFFFFF' };
   const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], nom: '', noms: NOMS }).svg;
-  // plein : le blanc se lit sur le rouge
+  const mensuel = svg(occ({ organisateurs: [euskadi], regle: '4e vendredi', mensuelle: true }));
   assert.match(svg(occ({ organisateurs: [euskadi] })), /fill="#FFFFFF">Essai</);
-  // mensuel (teinte claire) : le blanc ne se lit plus, on prend le rouge assombri
-  assert.match(svg(occ({ organisateurs: [euskadi], regle: '4e vendredi', mensuelle: true })), /fill="#791411">Essai</);
+  assert.match(mensuel, /fill="#FFFFFF">Essai</, 'le texte blanc d\'Euskadi, comme sur ses autres événements');
+  assert.doesNotMatch(mensuel, /fill="#F1A7A5"/, 'pas la teinte à 60 %, trop claire pour du texte blanc');
+  assert.doesNotMatch(mensuel, /fill="#DC241F" \/>/, 'mais plus claire que la couleur pleine');
+  // Un texte sombre (le Béarn) garde la teinte claire habituelle.
+  const bearn = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFD700'], couleurTexte: '#000000' };
+  assert.match(svg(occ({ organisateurs: [bearn], regle: '2e vendredi', mensuelle: true })), /fill="#FFEF99"/);
 });
 
 // ---- le serveur, de bout en bout
