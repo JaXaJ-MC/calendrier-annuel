@@ -67,6 +67,23 @@ function lisible(hex) {
   return l > 0.62 ? '#1f2933' : '#ffffff';
 }
 
+// Contraste entre deux couleurs (rapport de luminance WCAG, de 1 à 21).
+function contraste(a, b) {
+  const lum = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    const [r, g, bl] = [16, 8, 0].map(s => {
+      const v = ((n >> s) & 255) / 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+// Le texte voulu par l'organisateur s'il se lit sur ce fond, sinon noir ou blanc.
+const texteSur = (voulu, fond) => voulu && contraste(voulu, fond) >= 3 ? voulu : lisible(fond);
+
 // ---------------------------------------------------------------- calendrier
 
 function paques(y) {
@@ -473,12 +490,13 @@ function grille(o, z) {
         const lis = clair(e.ev) ? Math.min(1.2 * u, sw / 4) : 0;
         if (lis) G.evenements.push(R(ex + i * sw, ry, lis, rh, base(e.ev)));
         // Les bandes de l'organisateur, à droite de la case.
+        // Un rendez-vous mensuel les atténue comme sa couleur principale.
         const bs = bandes(e.ev), bw = Math.min(sw * 0.1, 1.6 * u);
-        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, b)));
+        bs.forEach((b, j) => G.evenements.push(R(ex + (i + 1) * sw - bw * (bs.length - j), ry, bw, rh, clair(e.ev) ? teinte(b) : b)));
         if (e.debut && e.ev.libelle) {
           const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve - bw * bs.length);
-          // La couleur de texte de l'organisateur ne vaut que sur son fond plein (pas sur la teinte claire d'un rendez-vous mensuel).
-          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: (!clair(e.ev) && texteDe(e.ev)) || lisible(col) }));
+          // La couleur de texte de l'organisateur, tant qu'elle se lit sur le fond de la case (teinte claire comprise).
+          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: texteSur(texteDe(e.ev), col) }));
         }
       });
       if (fe && !evs.length) {
@@ -508,7 +526,7 @@ function legende(o) {
     if (s.feries) items.push({ fill: C.ferie, label: 'Jour férié' });
     lesCles.forEach(e => items.push({ fill: e.couleur, label: e.nom, bandes: e.bandes }));
     mens.forEach(m => items.push({
-      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev),
+      fill: teinte(base(m.ev)), barre: base(m.ev), bandes: bandes(m.ev).map(b => teinte(b)),
       // préfixer l'organisateur si le libellé ne le porte pas déjà
       label: (norm(m.ev.libelle).startsWith(norm(m.ev.cat)) ? '' : `${m.ev.cat} - `) +
         `${m.ev.libelle} (${m.regles.join(' et ')})`,

@@ -77,6 +77,19 @@ test('les couleurs de l\'organisateur : la première en fond, les autres en band
   assert.doesNotMatch(sans, /fill="#FF0000"/);
 });
 
+test('récurrent : les bandes sont atténuées comme la couleur principale ; le texte voulu doit se lire sur le fond', () => {
+  const rouge = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF', '#FF0000'], couleurTexte: '#FF0000' };
+  const mensuel = occ({ organisateurs: [rouge], regle: '2e vendredi', mensuelle: true });
+  const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [mensuel], nom: '', noms: NOMS });
+  assert.match(svg, /fill="#FF9999"/, 'la bande est la teinte claire du rouge (case et légende)');
+  assert.doesNotMatch(svg, /fill="#FF0000" \/>/, 'pas de bande rouge pleine sur un rendez-vous mensuel');
+  assert.match(svg, /fill="#FF0000">Essai</, 'rouge sur blanc : le texte voulu se lit, il est gardé');
+  // Un texte voulu illisible sur le fond (blanc sur blanc) est remplacé.
+  const blanc = { ...orga('JaXaJ MC Béarn'), couleurs: ['#FFFFFF'], couleurTexte: '#FFFFFF' };
+  const illisible = cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [occ({ organisateurs: [blanc] })], nom: '', noms: NOMS }).svg;
+  assert.doesNotMatch(illisible, /fill="#FFFFFF">Essai</);
+});
+
 // ---- le serveur, de bout en bout
 function demarrer(config) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'calendrier-'));
