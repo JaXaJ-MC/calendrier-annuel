@@ -1,5 +1,6 @@
-// Serveur du calendrier annuel : lit la feuille Google publiée en CSV et génère le
-// calendrier à la volée, en SVG ou en PNG.
+// Serveur du calendrier annuel : génère le calendrier à la volée, en SVG ou en PNG, à partir de
+// l'application des événements (config.json, clé « evenements ») ou, à défaut, de la feuille Google
+// publiée en CSV (clé « source »).
 //
 //   GET /calendrier/2027/calendrier.png         image PNG, tous les organisateurs
 //   GET /calendrier/2027/bearn/calendrier.png   Béarn et organisateurs communs (Club)
@@ -14,7 +15,7 @@ const { Resvg } = require('@resvg/resvg-js');
 const cal = require('./calendrier.js');
 
 const ICI = __dirname;
-const FICHIER_CONFIG = path.join(ICI, 'config.json');
+const FICHIER_CONFIG = process.env.CALENDRIER_CONFIG || path.join(ICI, 'config.json');
 if (!fs.existsSync(FICHIER_CONFIG)) {
   console.error('config.json absent : copier config.example.json en config.json et y mettre le lien de la feuille.');
   process.exit(1);
@@ -44,7 +45,7 @@ const POLICES = fs.readdirSync(DOSSIER_POLICES)
 
 function telecharger(url, sauts = 0) {
   return new Promise((resolve, reject) => {
-    const req = https.get(url, { headers: { 'User-Agent': 'calendrier-annuel' } }, res => {
+    const req = (url.startsWith('http://') ? http : https).get(url, { headers: { 'User-Agent': 'calendrier-annuel' } }, res => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && sauts < 5) {
         res.resume();
         resolve(telecharger(new URL(res.headers.location, url).href, sauts + 1));
@@ -52,7 +53,7 @@ function telecharger(url, sauts = 0) {
       }
       if (res.statusCode !== 200) {
         res.resume();
-        reject(new Error(`la feuille a répondu ${res.statusCode}`));
+        reject(Object.assign(new Error(`la source a répondu ${res.statusCode}`), { statut: res.statusCode }));
         return;
       }
       const morceaux = [];
@@ -91,6 +92,45 @@ function lireFeuille() {
       });
   }
   return feuille.enCours;
+}
+
+// ---------------------------------------------------------------- application des événements
+
+// Les occurrences d'un calendrier public pour une année, relues au plus une fois par période de
+// cache ; si l'application ne répond pas, la dernière version lue sert encore.
+const MODE_API = !!(config.evenements && config.evenements.url);
+const API = MODE_API ? config.evenements.url.replace(/\/$/, '') : null;
+const CALENDRIER_PAR_DEFAUT = (config.evenements && config.evenements.defaut) || 'tous';
+const lectures = new Map(); // « calendrier|année » → { donnees, date, enCours }
+
+function lireOccurrences(calendrier, annee) {
+  const cle = `${calendrier}|${annee}`;
+  const l = lectures.get(cle) || { donnees: null, date: 0, enCours: null };
+  lectures.set(cle, l);
+  if (l.donnees && Date.now() - l.date < CACHE_MS) return Promise.resolve(l.donnees);
+  if (!l.enCours) {
+    l.enCours = telecharger(`${API}/calendriers/${encodeURIComponent(calendrier)}/occurrences?annee=${annee}`)
+      .then(t => {
+        const donnees = JSON.parse(t);
+        if (!Array.isArray(donnees.occurrences)) throw new Error('réponse inattendue de l\'application des événements');
+        Object.assign(l, { donnees, date: Date.now(), enCours: null });
+        rendus.clear();
+        return donnees;
+      })
+      .catch(e => {
+        l.enCours = null;
+        if (l.donnees && e.statut !== 404) {
+          console.error(`Événements illisibles (${e.message}) : dernière version utilisée.`);
+          return l.donnees;
+        }
+        throw e;
+      });
+  }
+  return l.enCours;
+}
+
+async function calendriersConnus() {
+  try { return JSON.parse(await telecharger(`${API}/calendriers`)).map(c => c.slug); } catch { return []; }
 }
 
 // ---------------------------------------------------------------- rendu
@@ -161,22 +201,40 @@ async function traiter(req, res) {
       `Année non reconnue : de ${min} à ${max}, « auto » ou « suivante ».`);
   }
 
-  const csv = await lireFeuille();
   const reglages = cal.cloner(BASE);
   reglages.annee = segAnnee;
-  if (segOrga !== undefined) {
-    const demande = cal.slug(decodeURIComponent(segOrga));
-    const connus = cal.organisateurs(csv);
-    if (!connus.some(o => o.slug === demande)) {
-      return envoyer(req, res, 404, 'text/plain; charset=utf-8',
-        `Organisateur inconnu. Organisateurs de la feuille : ${connus.map(o => o.slug).join(', ')}.`);
-    }
-    reglages.organisateur = demande;
-  }
-
   const annee = cal.anneeEffective(reglages.annee);
-  const image = enCache(`${ext}|${annee}|${reglages.organisateur}`, () => {
-    const { svg } = cal.construire(reglages, csv);
+  let source, cleCache;
+  if (MODE_API) {
+    // Le segment d'organisateur est le nom d'un calendrier de l'application des événements.
+    const calendrier = segOrga !== undefined ? cal.slug(decodeURIComponent(segOrga)) : CALENDRIER_PAR_DEFAUT;
+    let donnees;
+    try {
+      donnees = await lireOccurrences(calendrier, annee);
+    } catch (e) {
+      if (e.statut !== 404) throw e;
+      return envoyer(req, res, 404, 'text/plain; charset=utf-8',
+        `Calendrier inconnu. Calendriers : ${(await calendriersConnus()).join(', ') || '(liste indisponible)'}.`);
+    }
+    source = { occurrences: donnees.occurrences, noms: (config.evenements.noms || {}),
+      nom: calendrier === CALENDRIER_PAR_DEFAUT ? '' : donnees.calendrier.titre };
+    cleCache = `${ext}|${annee}|${calendrier}`;
+  } else {
+    const csv = await lireFeuille();
+    if (segOrga !== undefined) {
+      const demande = cal.slug(decodeURIComponent(segOrga));
+      const connus = cal.organisateurs(csv);
+      if (!connus.some(o => o.slug === demande)) {
+        return envoyer(req, res, 404, 'text/plain; charset=utf-8',
+          `Organisateur inconnu. Organisateurs de la feuille : ${connus.map(o => o.slug).join(', ')}.`);
+      }
+      reglages.organisateur = demande;
+    }
+    source = csv;
+    cleCache = `${ext}|${annee}|${reglages.organisateur}`;
+  }
+  const image = enCache(cleCache, () => {
+    const { svg } = cal.construire(reglages, source);
     return ext === 'svg' ? '<?xml version="1.0" encoding="UTF-8"?>\n' + svg : png(svg, LARGEUR_PNG);
   });
   return envoyer(req, res, 200, ext === 'svg' ? 'image/svg+xml; charset=utf-8' : 'image/png', image,

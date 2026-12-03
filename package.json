@@ -2,10 +2,11 @@
   "name": "calendrier-annuel",
   "version": "1.0.0",
   "private": true,
-  "description": "Calendrier annuel généré à la volée depuis une feuille Google Sheets",
+  "description": "Calendrier annuel généré à la volée depuis l'application des événements (ou une feuille Google Sheets)",
   "main": "serveur.js",
   "scripts": {
-    "start": "node serveur.js"
+    "start": "node serveur.js",
+    "test": "node --test test/*.test.js"
   },
   "engines": {
     "node": ">=16"

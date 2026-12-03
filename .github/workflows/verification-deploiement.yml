@@ -18,6 +18,7 @@ jobs:
         with: { node-version: '24', cache: npm }
       - run: npm ci --omit=dev
       - run: node --check serveur.js && node --check calendrier.js
+      - run: npm test
       - name: Le serveur démarre et répond
         run: |
           cp config.example.json config.json

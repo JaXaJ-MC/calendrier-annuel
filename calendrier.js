@@ -332,6 +332,36 @@ function anneeEffective(v, maintenant = new Date()) {
   return Number.isInteger(a) && a >= 1900 && a <= 2200 ? a : maintenant.getFullYear();
 }
 
+// Les événements tels que les donne l'application des événements (les occurrences d'un calendrier
+// public) : une entrée par événement, avec tous ses jours de l'année. `noms` traduit le nom d'un
+// organisateur de l'annuaire en étiquette de légende, celle des couleurs de config.json.
+function depuisOccurrences(occurrences, annee, noms = {}) {
+  const parEvenement = new Map();
+  for (const o of occurrences) {
+    if (o.statut === 'annule') continue;
+    const principal = o.organisateurs.find(x => x.principal) || o.organisateurs[0] || { nom: 'Autre' };
+    const k = `${o.evenement}|${o.titre}`;   // un titre modifié pour une occurrence a sa propre entrée
+    if (!parEvenement.has(k)) {
+      parEvenement.set(k, { quand: o.regle || '', libelle: o.titre, cat: noms[principal.nom] || principal.nom,
+        couleur: '', jours: [], debuts: [], mensuel: !!o.mensuelle });
+    }
+    const ev = parEvenement.get(k);
+    const [dy, dm, dd] = o.debut.split('-').map(Number), [fy, fm, fd] = o.fin.split('-').map(Number);
+    const fin = new Date(fy, fm - 1, fd);
+    let i = 0;
+    for (let d = new Date(dy, dm - 1, dd); d <= fin; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1), i++) {
+      if (d.getFullYear() !== annee) continue;
+      ev.jours.push(d);
+      ev.debuts.push(i === 0);
+    }
+  }
+  // Les organisateurs dans l'ordre de `noms` (celui de config.json), donc de la légende ; les autres ensuite.
+  const ordre = ev => { const i = Object.values(noms).indexOf(ev.cat); return i < 0 ? 99 : i; };
+  return [...parEvenement.values()].filter(ev => ev.jours.length).sort((a, b) => ordre(a) - ordre(b));
+}
+
+// `csv` : la feuille (texte), ou { occurrences, nom, noms } quand les événements viennent de
+// l'application des événements (le calendrier choisi fait alors le tri, `nom` va dans le titre).
 function construire(s, csv) {
   const A = anneeEffective(s.annee);
   let [W, H] = FORMATS[s.format] || FORMATS.A3;
@@ -345,14 +375,17 @@ function construire(s, csv) {
   const police = /\s/.test(s.police.trim()) ? `'${s.police.trim()}'` : (s.police.trim() || 'Arial');
   const famille = `${police}, Helvetica, Arial, 'Liberation Sans', sans-serif`;
 
-  const tout = analyser(csv, A);
+  const depuisFeuille = typeof csv === 'string';
+  const tout = depuisFeuille ? analyser(csv, A) : { evenements: depuisOccurrences(csv.occurrences, A, csv.noms), erreurs: [] };
   const erreurs = tout.erreurs;
-  const filtre = slug(s.organisateur || '');
+  const filtre = depuisFeuille ? slug(s.organisateur || '') : '';
   const communs = (s.communs || []).map(slug);
   const evenements = filtre
     ? tout.evenements.filter(e => slug(e.cat) === filtre || communs.includes(slug(e.cat)))
     : tout.evenements;
-  const nomFiltre = filtre ? ((organisateurs(csv).find(o => o.slug === filtre) || {}).nom || s.organisateur) : '';
+  const nomFiltre = depuisFeuille
+    ? (filtre ? ((organisateurs(csv).find(o => o.slug === filtre) || {}).nom || s.organisateur) : '')
+    : (csv.nom || '');
   const lesCles = cles(evenements, s.couleurs);
   const parCle = new Map(lesCles.map(e => [e.k, e.couleur]));
   // Un rendez-vous mensuel prend une teinte claire de la couleur de son organisateur,
@@ -500,4 +533,4 @@ function normCouleur(v) {
 
 function cloner(o) { return JSON.parse(JSON.stringify(o)); }
 
-module.exports = { DEFAUT, FORMATS, construire, analyser, organisateurs, slug, anneeEffective, normCouleur, cloner };
+module.exports = { DEFAUT, FORMATS, construire, analyser, depuisOccurrences, organisateurs, slug, anneeEffective, normCouleur, cloner };

@@ -1,0 +1,102 @@
+'use strict';
+// L'image lue depuis l'application des événements : la conversion des occurrences, puis le serveur
+// de bout en bout contre une fausse application (l'API publique d'un calendrier).
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const cal = require('../calendrier.js');
+
+const NOMS = { 'JaXaJ MC Béarn': 'Béarn', 'JaXaJ MC Euskadi': 'Euskadi', 'JaXaJ MC': 'Club' };
+const orga = (nom, principal = true) => ({ id: nom, nom, principal });
+const occ = (o) => Object.assign({ evenement: 'e1', titre: 'Essai', debut: '2027-03-10', fin: '2027-03-10', statut: 'confirme',
+  regle: null, mensuelle: false, organisateurs: [orga('JaXaJ MC Béarn')] }, o);
+const jours = (ev) => ev.jours.map((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+
+test('une occurrence devient un événement avec tous ses jours', () => {
+  const [ev] = cal.depuisOccurrences([occ({ debut: '2027-06-10', fin: '2027-06-12' })], 2027, NOMS);
+  assert.deepStrictEqual(jours(ev), ['2027-06-10', '2027-06-11', '2027-06-12']);
+  assert.deepStrictEqual(ev.debuts, [true, false, false]);
+  assert.strictEqual(ev.cat, 'Béarn', 'le nom de l\'annuaire devient l\'étiquette de la légende');
+});
+
+test('les occurrences d\'une série sont regroupées, la règle et le rythme conservés', () => {
+  const serie = { evenement: 's1', titre: 'Ouverture', regle: '2e vendredi', mensuelle: true };
+  const evenements = cal.depuisOccurrences([occ({ ...serie, debut: '2027-01-08', fin: '2027-01-08' }), occ({ ...serie, debut: '2027-02-12', fin: '2027-02-12' })], 2027, NOMS);
+  assert.strictEqual(evenements.length, 1);
+  assert.deepStrictEqual(jours(evenements[0]), ['2027-01-08', '2027-02-12']);
+  assert.strictEqual(evenements[0].mensuel, true);
+  assert.strictEqual(evenements[0].quand, '2e vendredi');
+});
+
+test('annulées exclues, jours d\'une autre année écartés', () => {
+  assert.deepStrictEqual(cal.depuisOccurrences([occ({ statut: 'annule' })], 2027, NOMS), []);
+  const [ev] = cal.depuisOccurrences([occ({ debut: '2026-12-30', fin: '2027-01-02' })], 2027, NOMS);
+  assert.deepStrictEqual(jours(ev), ['2027-01-01', '2027-01-02']);
+});
+
+test('un titre modifié pour une occurrence a sa propre entrée ; l\'organisateur principal donne l\'étiquette', () => {
+  const evenements = cal.depuisOccurrences([
+    occ({ evenement: 'x', titre: 'Soirée', organisateurs: [orga('JaXaJ MC', false), orga('JaXaJ MC Euskadi')] }),
+    occ({ evenement: 'x', titre: 'Soirée spéciale', debut: '2027-04-10', fin: '2027-04-10' })], 2027, NOMS);
+  assert.deepStrictEqual(evenements.map((e) => e.libelle).sort(), ['Soirée', 'Soirée spéciale']);
+  assert.strictEqual(evenements.find((e) => e.libelle === 'Soirée').cat, 'Euskadi');
+});
+
+test('les organisateurs suivent l\'ordre de la configuration, les inconnus à la fin', () => {
+  const evenements = cal.depuisOccurrences([
+    occ({ evenement: 'a', titre: 'Club', organisateurs: [orga('JaXaJ MC')] }),
+    occ({ evenement: 'b', titre: 'Inconnu', organisateurs: [orga('MC du Nord')] }),
+    occ({ evenement: 'c', titre: 'Béarn', organisateurs: [orga('JaXaJ MC Béarn')] })], 2027, NOMS);
+  assert.deepStrictEqual(evenements.map((e) => e.cat), ['Béarn', 'Club', 'MC du Nord']);
+});
+
+test('le titre de l\'image porte le nom du calendrier, avec les couleurs de la configuration', () => {
+  const { svg } = cal.construire({ ...cal.DEFAUT, annee: 2027, couleurs: { Béarn: '#FFD700' } },
+    { occurrences: [occ({})], nom: 'Béarn', noms: NOMS });
+  assert.match(svg, />Calendrier JaXaJ MC Béarn 2027</);
+  assert.match(svg, /#FFD700/);
+});
+
+// ---- le serveur, de bout en bout
+function demarrer(config) {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'calendrier-'));
+  const fichier = path.join(dossier, 'config.json');
+  fs.writeFileSync(fichier, JSON.stringify(config));
+  const serveur = spawn(process.execPath, [path.join(__dirname, '..', 'serveur.js')], {
+    env: { ...process.env, CALENDRIER_CONFIG: fichier, PORT: String(config.port) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  return new Promise((resolve) => serveur.stdout.once('data', () => resolve(serveur)));
+}
+
+test('le serveur dessine l\'image depuis l\'application des événements', async (t) => {
+  const appels = [];
+  const api = http.createServer((req, res) => {
+    appels.push(req.url);
+    const json = (code, corps) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(corps)); };
+    if (req.url === '/public/calendriers') return json(200, [{ slug: 'tous', titre: 'Tous' }, { slug: 'bearn', titre: 'Béarn' }]);
+    const m = req.url.match(/^\/public\/calendriers\/([a-z-]+)\/occurrences\?annee=(\d{4})$/);
+    if (!m || !['tous', 'bearn'].includes(m[1])) return json(404, { detail: 'Calendrier inconnu.' });
+    json(200, { calendrier: { slug: m[1], titre: m[1] === 'bearn' ? 'Béarn' : 'Tous' }, occurrences: [occ({})] });
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  const serveur = await demarrer({ port: 18642, hote: '127.0.0.1', cacheSecondes: 300, largeurPng: 400,
+    evenements: { url: `http://127.0.0.1:${api.address().port}/public`, defaut: 'tous', noms: NOMS }, reglages: { couleurs: { Béarn: '#FFD700' } } });
+  t.after(() => { serveur.kill(); api.close(); });
+  const get = (p) => fetch(`http://127.0.0.1:18642${p}`);
+
+  const tous = await (await get('/calendrier/2027/calendrier.svg')).text();
+  assert.match(tous, /Calendrier JaXaJ MC 2027</, 'sans calendrier choisi, pas de nom dans le titre');
+  const bearn = await (await get('/calendrier/2027/bearn/calendrier.svg')).text();
+  assert.match(bearn, />Calendrier JaXaJ MC Béarn 2027</);
+  const png = Buffer.from(await (await get('/calendrier/2027/bearn/calendrier.png')).arrayBuffer());
+  assert.strictEqual(png.subarray(1, 4).toString(), 'PNG');
+
+  const inconnu = await get('/calendrier/2027/nexiste-pas/calendrier.png');
+  assert.strictEqual(inconnu.status, 404);
+  assert.match(await inconnu.text(), /Calendriers : tous, bearn/);
+  await get('/calendrier/2027/bearn/calendrier.svg');
+  assert.strictEqual(appels.filter((u) => u.includes('/bearn/occurrences')).length, 1, 'relu au plus une fois par période de cache');
+});

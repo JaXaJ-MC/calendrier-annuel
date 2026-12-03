@@ -1,10 +1,10 @@
 # Calendrier annuel
 
-Génère à la volée le calendrier de l'année, en PNG ou en SVG, à partir d'une feuille Google Sheets publiée en CSV. L'adresse de l'image ne change pas : l'image affichée est toujours celle de la feuille du moment, au cache près.
+Génère à la volée le calendrier de l'année, en PNG ou en SVG. Les événements viennent de l'application des événements (`jaxaj-evenements`) : chaque adresse correspond à l'un de ses calendriers publics. Sans cette configuration, ils viennent d'une feuille Google Sheets publiée en CSV (ancien mode, voir « La feuille »). L'adresse de l'image ne change pas : l'image affichée est toujours celle du moment, au cache près.
 
 ## Lancer
 
-Copier `config.example.json` en `config.json` et y mettre le lien de la feuille (clé `source`). `config.json` n'est pas versionné : le lien publié donne accès en lecture à la feuille.
+Copier `config.example.json` en `config.json` et y régler l'adresse de l'application des événements (clé `evenements`). `config.json` n'est pas versionné : avec l'ancien mode, le lien de la feuille qu'il contient donne accès en lecture à la feuille.
 
 Sur un Mac : double-cliquer sur `Ouvrir le calendrier.command`. Il installe les dépendances la première fois, démarre le serveur et ouvre l'image de l'année prochaine.
 
@@ -20,10 +20,10 @@ Le serveur relit `config.json` au démarrage : le redémarrer après une modific
 |---|---|
 | `/calendrier/` | aide : la liste des adresses |
 | `/calendrier/2027/calendrier.png` | l'image PNG de 2027, tous les organisateurs |
-| `/calendrier/2027/bearn/calendrier.png` | les événements du Béarn et des organisateurs communs (le Club) |
+| `/calendrier/2027/bearn/calendrier.png` | le calendrier `bearn` de l'application des événements (au départ : le Béarn et le Club) |
 | `/calendrier/…/calendrier.svg` | la même chose en SVG, à retoucher dans Illustrator |
 
-L'année vaut `2027`, `auto` (année en cours) ou `suivante` (année prochaine) : `/calendrier/suivante/calendrier.png` montre toujours l'année à venir sans jamais changer de lien. Une année chiffrée est acceptée de deux ans avant à cinq ans après l'année en cours. L'organisateur s'écrit comme dans la feuille, sans accent ni majuscule : `bearn`, `euskadi`. Une année ou un organisateur inconnu renvoie une erreur 404 qui donne les valeurs possibles.
+L'année vaut `2027`, `auto` (année en cours) ou `suivante` (année prochaine) : `/calendrier/suivante/calendrier.png` montre toujours l'année à venir sans jamais changer de lien. Une année chiffrée est acceptée de deux ans avant à cinq ans après l'année en cours. Le segment qui suit l'année est le nom d'un calendrier public de l'application des événements, sans accent ni majuscule (`bearn`, `euskadi`, `club`, et ceux qu'on y ajoutera) ; sans lui, le calendrier par défaut (`tous`). Avec l'ancien mode, c'est l'organisateur de la feuille. Une année ou un calendrier inconnu renvoie une erreur 404 qui donne les valeurs possibles.
 
 Le titre est fixe : « Calendrier JaXaJ MC », suivi de l'organisateur filtré puis de l'année.
 
@@ -31,7 +31,23 @@ Aucun paramètre d'URL n'est lu : tout ce qui suit un `?` est ignoré. La prése
 
 Pour afficher l'image sur un site : `<img src="https://jaxaj.maxo2.eu/calendrier/2027/bearn/calendrier.png" alt="Calendrier Béarn 2027">`.
 
-## La feuille
+## Les événements
+
+L'application des événements (voir `jaxaj-evenements`) donne, pour chaque calendrier public, ses occurrences de l'année : séries comme « 2e vendredi » déjà calculées, exceptions appliquées. L'image ne garde que les occurrences non annulées, regroupe celles d'une série pour la légende et colore chaque événement d'après son organisateur principal. Les calendriers (« le Béarn et le Club », « tous les MC de la région »…) se définissent dans l'application des événements : l'image n'a rien à y régler.
+
+La clé `evenements` de `config.json` :
+
+| Clé | Rôle |
+|---|---|
+| `url` | adresse de la partie publique, par exemple `https://jaxaj.maxo2.eu/evenements/public` |
+| `defaut` | le calendrier montré sans nom de calendrier dans l'adresse (`tous`) |
+| `noms` | traduit le nom d'un organisateur de l'annuaire en étiquette de légende, celle de `reglages.couleurs` : `{ "JaXaJ MC Béarn": "Béarn" }` ; l'ordre de `noms` est celui de la légende |
+
+Si l'application ne répond pas, la dernière version lue sert encore. Pour revenir à la feuille, retirer la clé `evenements`.
+
+## La feuille (ancien mode)
+
+Utilisée quand `config.json` n'a pas de clé `evenements`.
 
 Colonnes `quand`, `libellé`, `organisateur` et, facultative, `couleur` (`#RRGGBB`). Une ligne dont la première cellule commence par `#` est ignorée.
 
@@ -47,11 +63,12 @@ Modèle : `config.example.json`.
 
 | Clé | Rôle |
 |---|---|
-| `source` | lien de la feuille publiée en CSV |
+| `evenements` | l'application des événements (voir plus haut) ; elle l'emporte sur `source` |
+| `source` | ancien mode : lien de la feuille publiée en CSV |
 | `hote`, `port` | adresse d'écoute ; les variables d'environnement `HOST` et `PORT` les remplacent (le Dockerfile met `HOST=0.0.0.0`) |
 | `cacheSecondes` | durée pendant laquelle la feuille et les images restent en cache ; c'est le délai maximal avant qu'une modification de la feuille apparaisse, auquel s'ajoute celui de Google (quelques minutes) |
 | `largeurPng` | largeur du PNG en pixels |
-| `reglages` | présentation : `format` (`A4` à `A1`), `orientation` (`paysage`, `portrait`), `marge` (mm), `weekends`, `feries`, `semaines`, `legende` (`true`/`false`), `couleurTexte`, `couleurAccent`, `couleurWE`, `couleurFerie`, `police` (SVG) ; `couleurs` associe un organisateur à sa couleur ; `communs` liste les organisateurs affichés avec chacun des autres (`["Club"]`) |
+| `reglages` | présentation : `format` (`A4` à `A1`), `orientation` (`paysage`, `portrait`), `marge` (mm), `weekends`, `feries`, `semaines`, `legende` (`true`/`false`), `couleurTexte`, `couleurAccent`, `couleurWE`, `couleurFerie`, `police` (SVG) ; `couleurs` associe un organisateur à sa couleur ; `communs` liste les organisateurs affichés avec chacun des autres (`["Club"]`, ancien mode seulement : dans l'application des événements, c'est la définition du calendrier) |
 
 Si Google ne répond pas, le serveur continue de servir la dernière version lue de la feuille.
 
