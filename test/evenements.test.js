@@ -107,6 +107,15 @@ test('le liseré facultatif entoure l\'événement, atténué sur un rendez-vous
   assert.match(mensuel, /fill="#9999FF"/);
 });
 
+test('rendez-vous mensuel : un texte clair, illisible sur la teinte, devient la couleur principale assombrie', () => {
+  const euskadi = { ...orga('JaXaJ MC Euskadi'), couleurs: ['#DC241F', '#FFFFFF', '#009543'], couleurTexte: '#FFFFFF' };
+  const svg = (o) => cal.construire({ ...cal.DEFAUT, annee: 2027 }, { occurrences: [o], nom: '', noms: NOMS }).svg;
+  // plein : le blanc se lit sur le rouge
+  assert.match(svg(occ({ organisateurs: [euskadi] })), /fill="#FFFFFF">Essai</);
+  // mensuel (teinte claire) : le blanc ne se lit plus, on prend le rouge assombri
+  assert.match(svg(occ({ organisateurs: [euskadi], regle: '4e vendredi', mensuelle: true })), /fill="#791411">Essai</);
+});
+
 // ---- le serveur, de bout en bout
 function demarrer(config) {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'calendrier-'));

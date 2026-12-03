@@ -81,8 +81,19 @@ function contraste(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-// Le texte voulu par l'organisateur s'il se lit sur ce fond, sinon noir ou blanc.
-const texteSur = (voulu, fond) => voulu && contraste(voulu, fond) >= 3 ? voulu : lisible(fond);
+// Une couleur assombrie (mélange avec du noir).
+function assombrir(hex, t = 0.45) {
+  const n = parseInt(hex.slice(1), 16);
+  return '#' + [16, 8, 0].map(s => Math.round(((n >> s) & 255) * (1 - t)).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+// Le texte voulu par l'organisateur s'il se lit sur ce fond. Sinon, sur une teinte claire (rendez-vous mensuel), sa couleur
+// principale assombrie, qui garde son identité ; sinon noir ou blanc.
+function texteSur(voulu, fond, principale) {
+  if (voulu && contraste(voulu, fond) >= 3) return voulu;
+  if (voulu && principale && contraste(assombrir(principale), fond) >= 4.5) return assombrir(principale);
+  return lisible(fond);
+}
 
 // ---------------------------------------------------------------- calendrier
 
@@ -508,7 +519,7 @@ function grille(o, z) {
         if (e.debut && e.ev.libelle) {
           const t = couper(e.ev.libelle, fs * 0.9, sw - 1.6 * u - lis - reserve - bw * bs.length);
           // La couleur de texte de l'organisateur, tant qu'elle se lit sur le fond de la case (teinte claire comprise).
-          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: texteSur(texteDe(e.ev), col) }));
+          if (t) G.jours.push(T(ex + i * sw + lis + 0.8 * u, ligne, t, fs * 0.9, { fill: texteSur(texteDe(e.ev), col, base(e.ev)) }));
         }
       });
       if (fe && !evs.length) {
